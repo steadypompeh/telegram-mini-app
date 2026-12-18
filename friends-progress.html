@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Friend Goal</title>
+<meta name="claude:search" content="A mobile-first Telegram Mini App style progress tracker. It shows a friends goal counter with a striped progress bar, date boxes, an add-a-friend sheet and a four-tab bottom navigation (Friends, Hangout, Summary, Leaderboard). Pink and white card design with dark mode.">
+<!-- Works inside Telegram; outside it the fallback greeting is used. -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:#f3f4f8;--card:#fff;--text:#16181d;--muted:#6b7280;--line:#e6e8ee;
+  --pink:#ff2d8a;--pink-soft:#ffe3f0;--track:#eceef3;--box:#f6f7fa;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#0f1115;--card:#1a1d24;--text:#f2f3f7;--muted:#98a0ae;--line:#2a2e38;--pink-soft:#3a1527;--track:#2a2e38;--box:#222630}
+}
+:root[data-theme="dark"]{--bg:#0f1115;--card:#1a1d24;--text:#f2f3f7;--muted:#98a0ae;--line:#2a2e38;--pink-soft:#3a1527;--track:#2a2e38;--box:#222630}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.app{max-width:480px;margin:0 auto;padding:16px 16px 104px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.avatar{width:42px;height:42px;border-radius:50%;background:var(--pink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px}
+header h1{font-size:18px;margin:0}header p{margin:0;color:var(--muted);font-size:13px}
+.view{display:none;animation:in .28s ease}.view.active{display:block}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.card{background:var(--card);border-radius:22px;padding:20px;box-shadow:0 2px 14px rgba(0,0,0,.06);margin-bottom:14px}
+.count{display:flex;align-items:baseline;gap:6px}
+.count b{font-size:44px;letter-spacing:-1px;line-height:1}.count span{font-size:22px;color:var(--muted);font-weight:600}
+.bar-wrap{position:relative;margin:16px 0 12px}
+.track{height:16px;background:var(--track);border-radius:99px;overflow:hidden}
+.fill{height:100%;width:0;border-radius:99px;transition:width .6s cubic-bezier(.2,.8,.2,1);
+  background:repeating-linear-gradient(45deg,var(--pink) 0 10px,#ff6fb1 10px 20px);background-size:28px 28px;animation:stripes 1s linear infinite}
+@keyframes stripes{to{background-position:28px 0}}
+.badge{position:absolute;right:0;top:-34px;background:var(--pink-soft);color:var(--pink);font-weight:700;font-size:13px;padding:3px 10px;border-radius:99px}
+.sub{color:var(--muted);margin:0 0 16px;font-size:14px}
+.boxes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.box{background:var(--box);border-radius:14px;padding:12px}
+.box small{display:block;color:var(--muted);font-size:12px}.box strong{font-size:16px}
+.info-btn{background:none;border:0;color:var(--pink);font:inherit;font-weight:600;padding:10px 2px;cursor:pointer;display:flex;align-items:center;gap:6px}
+.info-btn i{display:inline-block;transition:transform .25s;font-style:normal}.info-btn[aria-expanded=true] i{transform:rotate(90deg)}
+.info{max-height:0;overflow:hidden;transition:max-height .3s ease;color:var(--muted);font-size:14px}
+.info.open{max-height:200px}.info p{margin:4px 0 12px}
+.cta{width:100%;border:0;border-radius:99px;background:var(--pink);color:#fff;font:inherit;font-weight:700;font-size:17px;padding:16px;cursor:pointer;box-shadow:0 8px 20px rgba(255,45,138,.35);transition:transform .12s}
+.cta:active{transform:scale(.97)}
+h2{font-size:17px;margin:4px 0 12px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}.row .dot{width:38px;height:38px;border-radius:50%;background:var(--pink-soft);color:var(--pink);display:grid;place-items:center;font-weight:700}
+.row .grow{flex:1;min-width:0}.row .grow b{display:block}.row small{color:var(--muted)}
+.rank{font-weight:700;color:var(--muted);width:22px}.me{background:var(--pink-soft);border-radius:12px;padding-left:8px;padding-right:8px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));z-index:5}
+nav .tabs{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+nav button{background:none;border:0;border-radius:14px;padding:6px 0;color:var(--muted);font:inherit;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;transition:.2s}
+nav button span{font-size:20px}nav button.active{color:var(--pink);background:var(--pink-soft)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .25s;z-index:10}
+.overlay.open{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:24px 24px 0 0;padding:12px 20px calc(24px + env(safe-area-inset-bottom,0px));transform:translateY(100%);transition:transform .3s cubic-bezier(.2,.8,.2,1);z-index:11;max-width:480px;margin:0 auto}
+.sheet.open{transform:none}
+.grab{width:40px;height:4px;border-radius:9px;background:var(--line);margin:0 auto 14px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 6px}
+input{width:100%;font:inherit;color:var(--text);background:var(--box);border:1.5px solid transparent;border-radius:14px;padding:13px 14px;outline:0}
+input:focus{border-color:var(--pink)}
+.cancel{width:100%;background:none;border:0;color:var(--muted);font:inherit;padding:12px;margin-top:4px;cursor:pointer}
+.err{color:var(--pink);font-size:13px;min-height:18px;margin:6px 0 0}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat .box strong{font-size:24px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="avatar" id="avatar">👋</div>
+    <div><h1 id="greet">Hi there</h1><p>Let’s grow your circle</p></div>
+  </header>
+
+  <section class="view active" id="view-friends">
+    <div class="card">
+      <div class="count"><b id="count">42</b><span>/ <span id="target">70</span></span></div>
+      <div class="bar-wrap"><div class="badge" id="pct">60%</div><div class="track"><div class="fill" id="fill"></div></div></div>
+      <p class="sub" id="subtitle">Keep going, you’re doing great.</p>
+      <div class="boxes">
+        <div class="box"><small>Started</small><strong>Oct 1</strong></div>
+        <div class="box"><small>Deadline</small><strong>Jan 31</strong></div>
+      </div>
+      <button class="info-btn" id="infoBtn" aria-expanded="false" aria-controls="info"><i>›</i> What do these mean?</button>
+      <div class="info" id="info"><p><b>Counter:</b> friends you’ve added toward your goal.<br><b>Percentage:</b> how close you are to the target.<br><b>Dates:</b> when your challenge began and when it ends.</p></div>
+      <button class="cta" id="addBtn">Add a friend</button>
+    </div>
+    <div class="card"><h2>Recently added</h2><div id="list"></div></div>
+  </section>
+
+  <section class="view" id="view-hangout">
+    <div class="card"><h2>Upcoming hangouts</h2>
+      <div class="row"><div class="dot">☕</div><div class="grow"><b>Coffee catch-up</b><small>Sat, 10:00 · 3 going</small></div></div>
+      <div class="row"><div class="dot">🎬</div><div class="grow"><b>Movie night</b><small>Fri, 20:00 · 5 going</small></div></div>
+      <div class="row"><div class="dot">🏸</div><div class="grow"><b>Badminton</b><small>Sun, 17:30 · 4 going</small></div></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-summary">
+    <div class="card"><h2>Your summary</h2>
+      <div class="stat">
+        <div class="box"><small>Friends</small><strong id="sumCount">42</strong></div>
+        <div class="box"><small>Remaining</small><strong id="sumLeft">28</strong></div>
+        <div class="box"><small>Progress</small><strong id="sumPct">60%</strong></div>
+        <div class="box"><small>Days left</small><strong>44</strong></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="view-leaders">
+    <div class="card"><h2>Leaderboard</h2><div id="board"></div></div>
+  </section>
+</div>
+
+<nav><div class="tabs" role="tablist">
+  <button class="active" data-tab="friends"><span>👥</span>Friends</button>
+  <button data-tab="hangout"><span>🎉</span>Hangout</button>
+  <button data-tab="summary"><span>📊</span>Summary</button>
+  <button data-tab="leaders"><span>🏆</span>Leaderboard</button>
+</div></nav>
+
+<div class="overlay" id="overlay"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Add a friend">
+  <div class="grab"></div>
+  <h2>Add a friend</h2>
+  <label for="fname">Friend’s name</label>
+  <input id="fname" maxlength="30" placeholder="e.g. Alex" autocomplete="off">
+  <p class="err" id="err"></p>
+  <button class="cta" id="saveBtn">Add to my count</button>
+  <button class="cancel" id="cancelBtn">Cancel</button>
+</div>
+
+<script>
+(function(){
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var user = null;
+  try{
+    if(tg){ tg.ready(); tg.expand(); user = tg.initDataUnsafe && tg.initDataUnsafe.user; if(tg.colorScheme) document.documentElement.setAttribute('data-theme', tg.colorScheme); }
+  }catch(e){}
+  var name = (user && user.first_name) || '';
+  document.getElementById('greet').textContent = name ? 'Hi, ' + name : 'Hi there';
+  document.getElementById('avatar').textContent = name ? name.charAt(0).toUpperCase() : '👋';
+
+  var TARGET = 70, count = 42;
+  var friends = [{n:'Mia',d:'Today'},{n:'Jordan',d:'Yesterday'},{n:'Sam',d:'2 days ago'},{n:'Priya',d:'Last week'}];
+  var others = [{n:'Lena',c:58},{n:'Kai',c:51},{n:'Noor',c:37},{n:'Theo',c:29}];
+  var $ = function(id){return document.getElementById(id)};
+
+  function esc(s){return s.replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+  function render(){
+    var pct = Math.min(100, Math.round(count / TARGET * 100));
+    $('count').textContent = count; $('target').textContent = TARGET;
+    $('pct').textContent = pct + '%'; $('fill').style.width = pct + '%';
+    $('subtitle').textContent = count >= TARGET ? 'Goal reached — amazing work! 🎉' : (TARGET - count) + ' more to reach your goal.';
+    $('sumCount').textContent = count; $('sumLeft').textContent = Math.max(0, TARGET - count); $('sumPct').textContent = pct + '%';
+    $('list').innerHTML = friends.slice(0,6).map(function(f){
+      return '<div class="row"><div class="dot">'+esc(f.n.charAt(0).toUpperCase())+'</div><div class="grow"><b>'+esc(f.n)+'</b><small>'+esc(f.d)+'</small></div></div>';
+    }).join('');
+    var all = others.concat([{n:(name||'You'),c:count,me:true}]).sort(function(a,b){return b.c-a.c});
+    $('board').innerHTML = all.map(function(p,i){
+      return '<div class="row'+(p.me?' me':'')+'"><div class="rank">'+(i+1)+'</div><div class="grow"><b>'+esc(p.n)+(p.me?' (you)':'')+'</b></div><b>'+p.c+'</b></div>';
+    }).join('');
+  }
+
+  // Tabs
+  var tabs = document.querySelectorAll('nav button');
+  tabs.forEach(function(b){
+    b.addEventListener('click', function(){
+      tabs.forEach(function(x){x.classList.toggle('active', x===b)});
+      document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active')});
+      $('view-'+b.dataset.tab).classList.add('active');
+      window.scrollTo({top:0,behavior:'smooth'});
+      try{ tg && tg.HapticFeedback && tg.HapticFeedback.selectionChanged(); }catch(e){}
+    });
+  });
+
+  // Info toggle
+  $('infoBtn').addEventListener('click', function(){
+    var open = $('info').classList.toggle('open');
+    this.setAttribute('aria-expanded', open);
+  });
+
+  // Sheet
+  function openSheet(){ $('overlay').classList.add('open'); $('sheet').classList.add('open'); $('err').textContent=''; setTimeout(function(){$('fname').focus()},250); }
+  function closeSheet(){ $('overlay').classList.remove('open'); $('sheet').classList.remove('open'); $('fname').value=''; $('fname').blur(); }
+  $('addBtn').addEventListener('click', openSheet);
+  $('overlay').addEventListener('click', closeSheet);
+  $('cancelBtn').addEventListener('click', closeSheet);
+  function save(){
+    var v = $('fname').value.trim();
+    if(!v){ $('err').textContent = 'Please enter a name.'; return; }
+    if(count >= TARGET){ $('err').textContent = 'You’ve already hit your goal!'; return; }
+    count++; friends.unshift({n:v,d:'Just now'});
+    render(); closeSheet();
+    try{ tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred('success'); }catch(e){}
+  }
+  $('saveBtn').addEventListener('click', save);
+  $('fname').addEventListener('keydown', function(e){ if(e.key==='Enter') save(); });
+
+  render();
+})();
+</script>
+</body>
+</html>
